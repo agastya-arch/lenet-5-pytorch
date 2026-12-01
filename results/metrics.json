@@ -1,0 +1,10 @@
+{
+  "source": "Saved outputs of notebooks/LeNET-5_implementation.ipynb",
+  "epochs": 20,
+  "training_accuracy_percent": 99.79666666666667,
+  "test_accuracy_percent": 98.92999999999999,
+  "initial_average_loss": 6.589521757892962,
+  "final_average_loss": 0.23481417660400875,
+  "training_correct": 59878,
+  "test_correct": 9893
+}
