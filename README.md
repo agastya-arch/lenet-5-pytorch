@@ -138,4 +138,10 @@ The model implementation, training pipeline and evaluation were written by the a
 
 ## License
 
-No license file is bundled; the author may select a license when creating the GitHub repository. The cited paper, external libraries and datasets retain their respective rights and terms.
+This project is released under the MIT License.
+See the [LICENSE](LICENSE) file for details.
+
+The license applies to the implementation and accompanying
+materials in this repository. The original LeNet-5 research
+paper and third-party libraries remain subject to their
+respective copyrights and licenses.
