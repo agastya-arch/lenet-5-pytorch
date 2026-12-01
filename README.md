@@ -1,6 +1,6 @@
 # LeNet-5: A PyTorch Reconstruction of the 1998 Architecture
 
-A first-year CSE project implementing the historical LeNet-5 handwritten digit classifier in PyTorch. Unlike many modern simplified versions, this implementation retains sparse C3 connectivity, trainable subsampling, scaled tanh, fixed Euclidean RBF outputs and a MAP-style objective.
+I implemented the historical LeNet-5 handwritten digit classifier in PyTorch. Unlike many modern simplified versions, this implementation retains sparse C3 connectivity, trainable subsampling, scaled tanh, fixed Euclidean RBF outputs and a MAP-style objective.
 
 **Recorded MNIST test accuracy: 98.93%** after 20 epochs. No trained checkpoint is included.
 
