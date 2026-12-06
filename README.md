@@ -1,147 +1,246 @@
-# LeNet-5: A PyTorch Reconstruction of the 1998 Architecture
+# LeNet-5: An Empirical Study of Dropout Probability and Placement
 
-I implemented the historical LeNet-5 handwritten digit classifier in PyTorch. Unlike many modern simplified versions, this implementation retains sparse C3 connectivity, trainable subsampling, scaled tanh, fixed Euclidean RBF outputs and a MAP-style objective.
+## 1. Overview
 
-**Recorded MNIST test accuracy: 98.93%** after 20 epochs. No trained checkpoint is included.
+This experiment investigates the effectiveness of dropout regularisation in an original-style PyTorch implementation of LeNet-5 on Fashion-MNIST. Unlike modern CNN implementations that use a trainable linear classification head, this implementation retains partial connectivity in C3, trainable subsampling, scaled tanh activations and a fixed radial basis function (RBF) classifier.
 
-## Historical background
+The study examines whether dropout improves classification accuracy, reduces the generalisation gap, and whether its placement influences performance.
 
-LeNet-5 was described by LeCun, Bottou, Bengio and Haffner in their 1998 paper *Gradient-Based Learning Applied to Document Recognition*. Its design combines local receptive fields, shared weights and spatial subsampling to recognize handwritten characters. This project reconstructs the architecture while using modern PyTorch operations and a simpler optimization procedure.
+**Experimental scope:** 25 training runs, consisting of four exploratory unseeded runs and 21 seeded runs across seven configurations.
 
-## Architecture
+## 2. Research questions and hypotheses
 
-| Layer | Operation | Output (excluding batch) | Trainable parameters |
-|---|---|---|---:|
-| Input | Padded grayscale image | 1 × 32 × 32 | 0 |
-| C1 | 5 × 5 convolution, scaled tanh | 6 × 28 × 28 | 156 |
-| S2 | Trainable 2 × 2 subsampling | 6 × 14 × 14 | 12 |
-| C3 | Sparse 5 × 5 convolution, scaled tanh | 16 × 10 × 10 | 1,516 |
-| S4 | Trainable 2 × 2 subsampling | 16 × 5 × 5 | 32 |
-| C5 | 5 × 5 convolution, scaled tanh | 120 × 1 × 1 | 48,120 |
-| F6 | Fully connected, scaled tanh | 84 | 10,164 |
-| RBF | Squared Euclidean distances | 10 | 0 |
-| **Total** | | | **60,000** |
+1. Does dropout improve test accuracy and reduce the generalisation gap in LeNet-5?
+2. How does increasing the dropout probability affect performance?
+3. Does removing dropout immediately after F6 improve performance relative to applying dropout after both C5 and F6?
 
-C1 extracts local features; S2 reduces spatial resolution; C3 combines selected feature maps; S4 reduces resolution again; C5 spans the entire 5 × 5 S4 map; F6 projects the resulting 120 features into an 84-dimensional representation. The output contains ten distance penalties, not logits from a learned linear classifier. The 840 reference values are fixed buffers, not trainable parameters.
+The initial expectation was that dropout might improve generalisation. After the initial experiments showed a reduction in test accuracy, the hypothesis was refined: dropout immediately before the fixed RBF classifier might interfere with its input representation. A C5-only configuration was subsequently tested to investigate this possibility.
 
-### Sparse C3 connectivity
+## 3. Experimental configuration
 
-The following zero-indexed S2 channel groups correspond to C3 output maps 0–15, following Table I of the paper:
+| Parameter | Setting |
+|---|---|
+| Dataset | Fashion-MNIST |
+| Input | 32 × 32, single channel |
+| Training / test dataset size | 60,000 / 10,000 images (standard dataset splits) |
+| Epochs | 20 |
+| Optimiser | SGD |
+| Learning rate | 0.01 |
+| Activation | Scaled tanh |
+| C3 connectivity | Partial connectivity |
+| Subsampling | Trainable subsampling |
+| Output classifier | Fixed RBF reference vectors |
+| Dropout probabilities | 0.0, 0.2, 0.3, 0.5 |
+| Controlled seeds | 42, 43, 44 |
+| Framework | PyTorch |
+| Hardware | Intel Core i5 and Intel Core Ultra 7 (CPU) |
+
+The original digit-based RBF reference vectors were retained as fixed class prototypes for Fashion-MNIST. The class indices remain 0–9, although their semantic meanings differ from MNIST. The batch size, exact preprocessing, software versions and baseline commit are not recorded in the supplied experimental log; consult the original notebook for these details when reproducing the study.
+
+### Configurations
+
+| Configuration | After C5 | After F6 | Seeded runs |
+|---|---:|---:|---:|
+| Baseline | 0 | 0 | 3 |
+| Dual dropout | 0.2 | 0.2 | 3 |
+| Dual dropout | 0.3 | 0.3 | 3 |
+| Dual dropout | 0.5 | 0.5 | 3 |
+| C5-only dropout | 0.2 | 0 | 3 |
+| C5-only dropout | 0.3 | 0 | 3 |
+| C5-only dropout | 0.5 | 0 | 3 |
+
+Four additional unseeded exploratory runs covered the baseline and the three dual-dropout probabilities. The seeded baseline is shared between the two placement comparisons; it was not retrained separately for C5-only dropout.
+
+## 4. Reproduction instructions
+
+Start from the original LeNet-5 notebook in this repository. Preserve its architecture, training loss, batch size and preprocessing unless explicitly modified below.
+
+1. Replace both the training and test `datasets.MNIST` constructors with `datasets.FashionMNIST`, retaining the original input transformation.
+2. Add the following module to the model's constructor, varying `p` between runs:
+
+```python
+self.drop = nn.Dropout(p)
+```
+
+3. Modify the C5/F6 portion of the forward pass as follows. These snippets use the existing layer names; all earlier layers remain unchanged.
+
+**Dual dropout (C5 + F6):**
+
+```python
+x = 1.7159 * torch.tanh((2/3) * self.c5(x))
+x = self.drop(x)
+x = torch.flatten(x, 1)
+x = 1.7159 * torch.tanh((2/3) * self.f6(x))
+x = self.drop(x)
+x = squared_distances(x, self.references)
+return x
+```
+
+**C5-only dropout:**
+
+```python
+x = 1.7159 * torch.tanh((2/3) * self.c5(x))
+x = self.drop(x)
+x = torch.flatten(x, 1)
+x = 1.7159 * torch.tanh((2/3) * self.f6(x))
+x = squared_distances(x, self.references)
+return x
+```
+
+4. For seeded runs, reset the PyTorch seed before creating a fresh model (and before other random operations, following the same execution order for each configuration):
+
+```python
+torch.manual_seed(42)  # Repeat with 43 and 44
+```
+
+5. Train for 20 epochs using SGD with a learning rate of 0.01. Ensure the model is in training mode (`model.train()`).
+6. Evaluate training and test accuracy with `model.eval()` and `torch.no_grad()`. As the classifier returns squared distances, use `torch.argmin(output, dim=1)` rather than `argmax` to obtain predictions.
+7. Record results for each configuration. The original Matplotlib prediction-visualisation cell was removed; it is not needed for accuracy evaluation.
+
+For the baseline, omit dropout or use `p = 0.0`. For the unseeded exploratory runs, omit explicit seeding and start with a fresh kernel/model. The original study used PyTorch manual seeds; independently seeding the data-loader generator would be an additional improvement for future experiments, not a confirmed feature of these runs.
+
+## 5. Evaluation metrics
+
+- **Training accuracy:** Percentage of training examples classified correctly, evaluated with dropout disabled.
+- **Testing accuracy:** Percentage of unseen test examples classified correctly.
+- **Generalisation gap:** Training accuracy minus testing accuracy, expressed in percentage points (pp).
+- **Mean and sample standard deviation:** Calculated across seeds 42, 43 and 44. The unseeded exploratory runs are excluded from these aggregate statistics.
+
+A smaller generalisation gap alone is not evidence of better classification performance: both training and test accuracy can decrease together.
+
+## 6. Raw experimental results
+
+### 6.1 Exploratory runs — no fixed seed, dropout after C5 and F6
+
+| Dropout | Training accuracy (%) | Test accuracy (%) | Gap (pp) |
+|---:|---:|---:|---:|
+| 0.0 | 92.74 | 89.15 | 3.590 |
+| 0.2 | 88.97 | 87.82 | 1.150 |
+| 0.3 | 88.125 | 86.86 | 1.265 |
+| 0.5 | 86.60 | 85.40 | 1.200 |
+
+**Data note:** The handwritten log lists 88.60% training accuracy at p = 0.5, while the originally reported value is 86.60%. The latter agrees with the recorded 1.20 pp gap and is used here. Verify against the original run if available.
+
+### 6.2 Seeded runs — baseline and dropout after C5 and F6
+
+| Seed | Dropout | Training accuracy (%) | Test accuracy (%) | Gap (pp) |
+|---:|---:|---:|---:|---:|
+| 42 | 0.0 | 93.09 | 89.59 | 3.50 |
+| 42 | 0.2 | 90.00 | 88.36 | 1.64 |
+| 42 | 0.3 | 87.41 | 85.89 | 1.52 |
+| 42 | 0.5 | 85.92 | 85.25 | 0.67 |
+| 43 | 0.0 | 90.28 | 87.62 | 2.66 |
+| 43 | 0.2 | 90.00 | 88.51 | 1.49 |
+| 43 | 0.3 | 86.86 | 86.01 | 0.85 |
+| 43 | 0.5 | 85.63 | 84.70 | 0.93 |
+| 44 | 0.0 | 91.42 | 88.41 | 3.01 |
+| 44 | 0.2 | 89.02 | 87.75 | 1.27 |
+| 44 | 0.3 | 87.11 | 85.76 | 1.35 |
+| 44 | 0.5 | 84.62 | 83.54 | 1.08 |
+
+### 6.3 Seeded runs — dropout exclusively after C5
+
+| Seed | Dropout | Training accuracy (%) | Test accuracy (%) | Gap (pp) |
+|---:|---:|---:|---:|---:|
+| 42 | 0.2 | 91.25 | 89.35 | 1.90 |
+| 42 | 0.3 | 89.88 | 88.48 | 1.40 |
+| 42 | 0.5 | 87.66 | 86.75 | 0.91 |
+| 43 | 0.2 | 90.91 | 88.82 | 2.09 |
+| 43 | 0.3 | 90.54 | 88.75 | 1.79 |
+| 43 | 0.5 | 85.70 | 84.24 | 1.46 |
+| 44 | 0.2 | 90.10 | 87.80 | 2.30 |
+| 44 | 0.3 | 89.14 | 87.56 | 1.58 |
+| 44 | 0.5 | 88.44 | 87.01 | 1.43 |
+
+## 7. Aggregate results
+
+All statistics below are based on the three seeded runs per configuration. The ± values represent sample standard deviations across runs, in percentage points, not confidence intervals.
+
+| Placement | Dropout | Mean train accuracy (%) ± SD | Mean test accuracy (%) ± SD | Mean gap (pp) |
+|---|---:|---:|---:|---:|
+| None | 0.0 | 91.60 ± 1.41 | 88.54 ± 0.99 | 3.057 |
+| C5 + F6 | 0.2 | 89.67 ± 0.57 | 88.21 ± 0.40 | 1.467 |
+| C5 + F6 | 0.3 | 87.13 ± 0.28 | 85.89 ± 0.13 | 1.240 |
+| C5 + F6 | 0.5 | 85.39 ± 0.68 | 84.50 ± 0.87 | 0.893 |
+| C5 only | 0.2 | 90.75 ± 0.59 | **88.66 ± 0.79** | 2.097 |
+| C5 only | 0.3 | 89.85 ± 0.70 | 88.26 ± 0.62 | 1.590 |
+| C5 only | 0.5 | 87.27 ± 1.41 | 86.00 ± 1.53 | 1.267 |
+
+### Effect of removing F6 dropout
+
+Positive values indicate an increase in test accuracy when dropout is removed after F6 while retaining dropout after C5.
+
+| Dropout | Seed 42 (pp) | Seed 43 (pp) | Seed 44 (pp) | Mean change (pp) |
+|---:|---:|---:|---:|---:|
+| 0.2 | +0.99 | +0.31 | +0.05 | +0.45 |
+| 0.3 | +2.59 | +2.74 | +1.80 | +2.38 |
+| 0.5 | +1.50 | −0.46 | +3.47 | +1.50 |
+
+Changes are calculated before rounding aggregate values.
+
+## 8. Observations and discussion
+
+### 8.1 Dropout did not consistently improve test accuracy
+
+The unseeded runs showed a monotonic reduction in training and test accuracy as dropout probability increased. The seeded dual-dropout averages followed the same trend. Relative to the no-dropout baseline, mean test accuracy decreased by 0.33 pp, 2.65 pp and 4.04 pp for dropout probabilities of 0.2, 0.3 and 0.5, respectively.
+
+The trend was not universal at the individual-run level: with seed 43, dual dropout at p = 0.2 improved test accuracy from 87.62% to 88.51% (+0.89 pp). This illustrates why conclusions should not rely on a single initialisation.
+
+### 8.2 A smaller generalisation gap did not necessarily mean better performance
+
+Every tested dropout configuration had a smaller mean generalisation gap than the baseline. The smallest mean gap (0.893 pp) was achieved by dual dropout at p = 0.5, compared with 3.057 pp for the baseline. However, its mean test accuracy was also the lowest (84.50%).
+
+The smaller gap therefore cannot, on its own, be interpreted as improved generalisation. The simultaneous decline in training and test accuracy is consistent with excessive regularisation or slower convergence within the fixed 20-epoch budget. The experiment does not distinguish these explanations conclusively.
+
+### 8.3 Dropout placement influenced classification performance
+
+Removing F6 dropout improved test accuracy in eight of the nine seed-matched comparisons, and improved mean test accuracy at every tested probability. The largest mean recovery occurred at p = 0.3 (+2.38 pp). The only exception was seed 43 at p = 0.5, where C5-only dropout reduced test accuracy by 0.46 pp relative to dual dropout.
+
+C5-only dropout also produced a larger mean generalisation gap than dual dropout at each probability, while achieving higher mean test accuracy. This demonstrates a trade-off between the observed gap and classification performance.
+
+### 8.4 Moderate C5-only dropout was the strongest observed dropout configuration
+
+C5-only dropout at p = 0.2 achieved a mean test accuracy of 88.66%, compared with 88.54% for the baseline (+0.12 pp). Its mean generalisation gap decreased from 3.057 pp to 2.097 pp, a relative reduction of approximately 31.4%.
+
+However, this configuration outperformed the corresponding baseline in only one of three seeded comparisons. The small average improvement and limited number of seeds do not establish a reliable accuracy advantage. The appropriate interpretation is comparable observed test accuracy with a smaller mean generalisation gap.
+
+### 8.5 Variability across seeds
+
+Dual dropout at p = 0.2 had a test accuracy sample standard deviation of 0.40 pp, compared with 0.99 pp for the baseline. C5-only dropout at p = 0.5, on the other hand, had a larger standard deviation of 1.53 pp. Dropout therefore did not uniformly reduce observed variability. With only three seeds per configuration, these estimates are descriptive rather than strong evidence of differences in stability.
+
+### 8.6 Possible interaction between F6 dropout and the RBF classifier
+
+The F6 layer generates an 84-dimensional representation that is compared with fixed class reference vectors using squared Euclidean distances:
 
 ```text
-012  123  234  345  045  015
-0123 1234 2345 0345 0145 0125
-0134 1245 0235 012345
+d_j = sum_i (x_i - r_ji)^2
 ```
 
-Each output map uses a separate convolution over only its selected inputs. There are 60 map-to-map connections instead of 96 in a dense convolution. This gives 60 × 25 + 16 = 1,516 parameters, saving 900 relative to dense C3. The sparse structure also encourages different feature maps to combine different inputs.
+During training, inverted dropout randomly zeros F6 activations and scales the surviving ones by `1 / (1 - p)`. At probabilities 0.2, 0.3 and 0.5, the expected numbers of masked F6 activations are 16.8, 25.2 and 42, respectively.
 
-### Trainable subsampling
+Applying dropout immediately before the fixed RBF classifier therefore perturbs the representation used for distance-based classification. Because the reference vectors are fixed, they cannot adapt directly to those perturbations, although preceding trainable layers can adapt. This may help explain why removing F6 dropout recovered accuracy.
 
-For each feature map, a non-overlapping 2 × 2 average is multiplied by a learned scalar `a`, shifted by a learned bias `b` and passed through scaled tanh. The notebook initializes `a=1` and `b=0`. The detailed historical layer specification uses a sum rather than an average. The two forms have equivalent representational capacity after rescaling `a` by four, but different initialization and optimization behavior. The average-based implementation is preserved.
+This is a plausible architectural explanation, not a demonstrated mechanism. Removing the second dropout operation also reduces the total amount of regularisation. The experiment did not include an F6-only configuration or a trainable classification-head comparison, so the RBF-specific explanation remains a hypothesis.
 
-### Scaled tanh
+## 9. Limitations
 
-All six hidden layers use `f(z) = 1.7159 tanh(2z/3)`, an odd, bounded nonlinearity. RBF outputs do not use tanh.
+- Only three controlled seeds were tested per configuration; no formal statistical significance is claimed.
+- All experiments used Fashion-MNIST and the particular original-style LeNet-5 implementation described here. Results should not be generalised to all architectures or datasets.
+- Training was limited to 20 epochs. Dropout models may require a different training budget or learning rate to reach their best performance.
+- Hardware changed between parts of the study. The effect on accuracy was not independently measured, and training speed was not compared.
+- Matching PyTorch seeds controls initialisation when the execution order and setup are identical, but does not guarantee identical training sample order or exact determinism across configurations or hardware.
+- The test split was used repeatedly to compare configurations during this exploratory study. The best observed configuration should not be interpreted as an independently validated model-selection result.
+- F6-only dropout was not tested, so placement cannot be fully separated from total regularisation strength.
+- Full epoch-wise training curves are not included in the recorded log, limiting conclusions about convergence dynamics.
 
-### RBF classification and MAP-style objective
+## 10. Conclusion
 
-For F6 representation `x` and class reference `w_i`, the output is `E_i = sum_k (x_k - w_ik)^2` over 84 components. Prediction selects the smallest distance. The historical references represent 7 × 12 character bitmaps with values ±1. This version loads ten distinct, fixed 12-row × 7-column digit bitmaps from the local `rbf_templates.py` module. The AI-assisted designs follow the historical bitmap representation but are not verified pixel-for-pixel replicas of Figure 3. No external template code is downloaded or executed.
+This study found that dropout was not consistently beneficial for classification accuracy in the tested RBF-based LeNet-5 architecture. Applying dropout after both C5 and F6 reduced mean test accuracy at all tested probabilities relative to the no-dropout baseline, with larger penalties at higher probabilities. Removing dropout after F6 improved mean test accuracy at every tested probability and improved eight of nine individual comparisons.
 
-The loss for label `y` is `E_y + log(exp(-j) + sum_i exp(-E_i))`, averaged across the batch, with `j=10`. The background term supplies an additional competing energy. `torch.logsumexp` computes the logarithmic term stably. Inference chooses one of ten digits without a rejection rule. The notebook's visualization computes softmax over negative distances only; these relative scores exclude the background term and should not be interpreted as calibrated confidence.
+Moderate dropout applied exclusively after C5 (p = 0.2) achieved the highest observed mean test accuracy among the tested configurations (88.66%), marginally above the baseline (88.54%), while reducing the mean generalisation gap by approximately 31.4%. This small accuracy difference is insufficient to claim a reliable improvement.
 
-## Implementation choices and deviations
+The principal finding is that dropout probability and placement matter, and that reducing the generalisation gap does not necessarily improve predictive performance. Regularisation should be selected with consideration of model capacity, the classification head, dataset and training budget rather than assumed to be universally beneficial.
 
-| Aspect | Historical design | This project |
-|---|---|---|
-| Subsampling | Detailed specification uses sum | Trainable average |
-| Input intensity | Approximately −0.1 to 1.175 | 0 to 1 |
-| Optimization | Diagonal curvature-informed updates and scheduled rates | Plain mini-batch SGD, fixed rate |
-| Initialization | Paper-specific | PyTorch defaults; custom subsampling and RBF initialization |
-| Templates | Designed character bitmaps | Historical-style bitmap designs; exact historical match not claimed |
+## 11. Potential future work
 
-The author’s notebook contains the network architecture, training, evaluation and visualization. The only separate Python module is `rbf_templates.py`, which defines the fixed reference templates. The notebook imports these using `from rbf_templates import digit_templates`. No random seed or exact dependency versions are specified.
-
-## Dataset and training
-
-MNIST is loaded via torchvision: 60,000 training images and 10,000 test images. Each 28 × 28 image is padded by two pixels on each side and converted to a floating-point tensor. No additional normalization or augmentation is applied.
-
-| Setting | Value |
-|---|---|
-| Optimizer | SGD, no momentum or weight decay |
-| Learning rate | 0.01, constant |
-| Batch size | 64 |
-| Epochs | 20 |
-| Objective | MAP-style loss, j=10 |
-| Training shuffle | Enabled |
-| Test shuffle | Disabled |
-| Device | CPU as written |
-
-Epoch losses are unweighted means of batch means, as in the notebook. Accuracy is measured after training using the entire respective split.
-
-## Results
-
-Recorded results from the uploaded notebook using the local RBF template import:
-
-| Metric | Value |
-|---|---:|
-| Training accuracy | 99.7967% (59,878 / 60,000) |
-| Test accuracy | 98.93% (9,893 / 10,000) |
-| Test error rate | 1.07% |
-| Initial epoch average loss | 6.589522 |
-| Final epoch average loss | 0.234814 |
-
-![Recorded training loss](results/training_loss.png)
-
-The [epoch loss CSV](results/training_loss.csv) and [accuracy metrics](results/metrics.json) are extracted from the saved notebook outputs. Epoch numbers in the CSV and chart are displayed as 1–20 rather than 0–19. All 20 epoch loss values and sample predictions are preserved in the notebook outputs. These are results of a single recorded run, not an independently reproduced benchmark. No model checkpoint is included. The bundled templates have the expected dimensions and distinct bipolar rows; the first template matches the notebook's printed reference. The saved output does not establish the exact values of the other nine templates used during training.
-
-## Installation and usage
-
-From the repository root, create an isolated Python environment (Python 3.11 or another version supported by your PyTorch installation):
-
-```sh
-python -m venv .venv
-```
-
-Activate with `source .venv/bin/activate` (Linux/macOS) or `.venv\Scripts\activate` (Windows command prompt), then:
-
-```sh
-python -m pip install -r requirements.txt
-```
-
-For specific CPU/GPU builds, follow [PyTorch installation instructions](https://pytorch.org/get-started/locally/). Exact original dependency versions are unknown.
-
-### Run the notebook
-
-```sh
-cd notebooks
-jupyter notebook
-```
-
-Open `LeNET-5_implementation.ipynb` in Jupyter. Keep `rbf_templates.py` alongside the notebook so the local import works. Restart the kernel and run all cells in order. MNIST downloads on first use unless cached. Save the notebook after training and evaluation. Results may vary because no random seed is fixed.
-
-## Repository layout
-
-- `notebooks/`: LeNet-5 implementation notebook and `rbf_templates.py` (local reference templates)
-- `results/`: recorded training loss CSV, loss plot and accuracy metrics
-- `README.md`: project documentation
-- `requirements.txt`: Python dependencies
-- `.gitignore`: files excluded from version control
-- `LICENSE`: add the MIT license through GitHub if desired
-
-## References and acknowledgements
-
-1. LeCun, Y., Bottou, L., Bengio, Y., and Haffner, P. (1998). *Gradient-Based Learning Applied to Document Recognition*. Proceedings of the IEEE, 86(11), 2278–2324. https://doi.org/10.1109/5.726791 (Section II, Table I, Figure 3, Equations 7 and 9).
-2. [MNIST](https://yann.lecun.com/exdb/mnist/) and [PyTorch/torchvision](https://pytorch.org/).
-
-The model implementation, training pipeline and evaluation were written by the author. AI assistance was used for the replacement RBF bitmap designs, technical review and repository documentation.
-
-## License
-
-This project is released under the MIT License.
-See the [LICENSE](LICENSE) file for details.
-
-The license applies to the implementation and accompanying
-materials in this repository. The original LeNet-5 research
-paper and third-party libraries remain subject to their
-respective copyrights and licenses.
+If the study is extended, an F6-only dropout configuration, longer training budgets, independently seeded data loaders and a separate validation split could help distinguish the effects of placement, regularisation strength and convergence. Comparing fixed RBF and trainable linear heads could further investigate whether the observed placement effect is specific to the RBF-based architecture.
