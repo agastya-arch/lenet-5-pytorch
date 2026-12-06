@@ -145,3 +145,14 @@ The license applies to the implementation and accompanying
 materials in this repository. The original LeNet-5 research
 paper and third-party libraries remain subject to their
 respective copyrights and licenses.
+
+## Experimental Studies
+
+### Experiment 01 — Dropout Probability and Placement
+
+- Dataset: Fashion-MNIST
+- Total training runs: 25
+- Controlled seeds: 42, 43, 44
+- Analysis of accuracy, regularisation and generalisation
+
+[View the complete experimental study](https://github.com/agastya-arch/lenet-5-pytorch/tree/experiment/dropout)
