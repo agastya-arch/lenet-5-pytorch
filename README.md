@@ -1,4 +1,4 @@
-# LeNet-5 — Experiment 2: Architectural Ablation Study
+# LeNet-5 — Experiment 2: Architectural Ablation Study on Fashion-MNIST
 
 ## Objective
 
