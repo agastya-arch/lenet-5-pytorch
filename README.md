@@ -156,3 +156,16 @@ respective copyrights and licenses.
 - Analysis of accuracy, regularisation and generalisation
 
 [View the complete experimental study](https://github.com/agastya-arch/lenet-5-pytorch/tree/experiment/dropout)
+
+### Experiment 02 — Architectural Ablation Study
+
+- Architectural configurations evaluated: 7
+- Controlled seed: 42
+- Comparison of dense and sparse C3 connectivity
+- Comparison of original, average and max pooling
+- Comparison of RBF and Softmax classifiers
+- Analysis of accuracy, parameter count,
+training time and generalisation
+
+[View the complete experimental study](https://github.com/agastya-arch/lenet-5-pytorch/tree/experiment-02-architectural-ablation)
+
