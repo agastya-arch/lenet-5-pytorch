@@ -13,6 +13,53 @@ Seven configurations were evaluated by varying the following components:
 - **Classifier:** Radial Basis Function (RBF) or Softmax
 - **Random seed:** 42 for all experiments
 
+## Reproducing the Experiments
+
+### 1. Clone the Repository
+
+```bash
+git clone <REPOSITORY_URL>
+cd <REPOSITORY_DIRECTORY>
+```
+
+### 2. Install Dependencies
+
+```bash
+pip install torch torchvision
+```
+
+### 3. Configure and Run Experiments
+
+The implementation uses Python's `argparse` module to configure architectural components through command-line arguments.
+
+**Available Arguments**
+
+| Argument | Available Options | Default |
+|:---|:---|:---|
+| `--seed` | Integer | `42` |
+| `--c3_type` | `sparse`, `dense` | `sparse` |
+| `--pooling` | `original`, `avg`, `max` | `original` |
+| `--classifier` | `rbf`, `softmax` | `rbf` |
+
+**Example Commands**
+
+| Configuration | Command |
+|:---|:---|
+| Default configuration | `python LeNET_5_PYTHON.py` |
+| Dense C3 | `python LeNET_5_PYTHON.py --c3_type dense` |
+| Max pooling | `python LeNET_5_PYTHON.py --pooling max` |
+| Softmax classifier | `python LeNET_5_PYTHON.py --classifier softmax` |
+| Custom configuration | `python LeNET_5_PYTHON.py --seed 42 --c3_type dense --pooling avg --classifier rbf` |
+
+Arguments can be combined to evaluate different architectural configurations without modifying the source code.
+
+### 4. Dataset
+
+The experiments use the **Fashion-MNIST** dataset through `torchvision.datasets`. It consists of 28 × 28 grayscale images across 10 clothing categories.
+
+The dataset is downloaded automatically through the implementation's data-loading pipeline.
+
+
 ## Experimental Results
 
 | Experiment | C3 | Pooling | Classifier | Trainable Parameters | Training Accuracy | Testing Accuracy | Final Loss | Training Time (min) |
