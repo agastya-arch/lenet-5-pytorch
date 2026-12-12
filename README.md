@@ -127,6 +127,7 @@ The same trend was observed in matched comparisons:
 - Loss values should not be directly compared across classifiers if different objective functions were used.
 - Only seven of the twelve possible architectural combinations were evaluated.
 - The observations apply to the tested implementations and experimental conditions, rather than establishing universal architectural superiority.
+- Fashion-MNIST dataset was used; MNIST dataset may give better accuracies.
 
 ## Summary
 
