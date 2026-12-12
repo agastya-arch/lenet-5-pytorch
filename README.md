@@ -160,6 +160,7 @@ respective copyrights and licenses.
 ### Experiment 02 — Architectural Ablation Study
 
 - Architectural configurations evaluated: 7
+- Dataset: Fashion-MNIST
 - Controlled seed: 42
 - Comparison of dense and sparse C3 connectivity
 - Comparison of original, average and max pooling
